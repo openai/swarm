@@ -25,7 +25,7 @@ python3 main.py
 > These evals are intended to be examples to demonstrate functionality, but will have to be updated and catered to your particular use case.
 
 For this example, we run function evals, where we input a conversation, and the expected function call ('None' if no function call is expected).
-The evaluation cases are stored in `eval/eval_cases/` subfolder.
+The evaluation cases are stored in `evals/eval_cases/` subfolder.
 
 ```json
 [
@@ -48,8 +48,7 @@ The script 'function_evals.py' will run the evals. Make sure to set `n` to the n
 of times you want to run each particular eval. To run the script from the root airline folder, execute:
 
 ```bash
-cd evals
-python3 function_evals.py
+python3 -m evals.function_evals
 ```
 
 The results of these evaluations will be stored in `evals/eval_results/`
