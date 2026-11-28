@@ -1,5 +1,7 @@
 import inspect
+import types
 from datetime import datetime
+from typing import Any, Literal, Union, get_args, get_origin
 
 
 def debug_print(debug: bool, *args: str) -> None:
@@ -48,7 +50,38 @@ def function_to_json(func) -> dict:
         list: "array",
         dict: "object",
         type(None): "null",
+        None: "null",
+        set: "array",
+        tuple: "array",
+        frozenset: "array",
+        Any: "string",
     }
+
+    def json_type_for_annotation(annotation, param_name: str) -> str:
+        if annotation is inspect.Parameter.empty:
+            return "string"
+
+        origin = get_origin(annotation)
+
+        if origin in (Union, types.UnionType):
+            members = [
+                a for a in get_args(annotation)
+                if a not in (type(None), None)
+            ]
+            if len(members) == 1:
+                return json_type_for_annotation(members[0], param_name)
+            return "string"
+
+        if origin is Literal:
+            return "string"
+
+        mapped_type = origin or annotation
+        try:
+            return type_map[mapped_type]
+        except KeyError as e:
+            raise KeyError(
+                f"Unknown type annotation {annotation} for parameter {param_name}: {str(e)}"
+            ) from None
 
     try:
         signature = inspect.signature(func)
@@ -59,13 +92,9 @@ def function_to_json(func) -> dict:
 
     parameters = {}
     for param in signature.parameters.values():
-        try:
-            param_type = type_map.get(param.annotation, "string")
-        except KeyError as e:
-            raise KeyError(
-                f"Unknown type annotation {param.annotation} for parameter {param.name}: {str(e)}"
-            )
-        parameters[param.name] = {"type": param_type}
+        parameters[param.name] = {
+            "type": json_type_for_annotation(param.annotation, param.name)
+        }
 
     required = [
         param.name
