@@ -22,10 +22,10 @@ def merge_chunk(final_response: dict, delta: dict) -> None:
     delta.pop("role", None)
     merge_fields(final_response, delta)
 
-    tool_calls = delta.get("tool_calls")
-    if tool_calls and len(tool_calls) > 0:
-        index = tool_calls[0].pop("index")
-        merge_fields(final_response["tool_calls"][index], tool_calls[0])
+    for tool_call in delta.get("tool_calls") or []:
+        fields = tool_call.copy()
+        index = fields.pop("index")
+        merge_fields(final_response["tool_calls"][index], fields)
 
 
 def function_to_json(func) -> dict:

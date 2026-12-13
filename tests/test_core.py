@@ -143,3 +143,45 @@ def test_handoff(mock_openai_client: MockOpenAIClient):
     assert response.agent == agent2
     assert response.messages[-1]["role"] == "assistant"
     assert response.messages[-1]["content"] == DEFAULT_RESPONSE_CONTENT
+
+
+def test_stream_merges_all_tool_calls_by_index(mock_openai_client):
+    from openai.types.chat.chat_completion_chunk import ChoiceDelta
+
+    def first(value):
+        return f"first: {value}"
+
+    def second(value):
+        return f"second: {value}"
+
+    def chunk(calls):
+        choice = Mock(delta=ChoiceDelta(role="assistant", tool_calls=calls))
+        return Mock(choices=[choice])
+
+    mock_openai_client.chat.completions.create.return_value = [
+        chunk([
+            {"index": 1, "id": "b", "type": "function",
+             "function": {"name": "second", "arguments": '{"value":'}},
+            {"index": 0, "id": "a", "type": "function",
+             "function": {"name": "first", "arguments": '{"value":'}},
+        ]),
+        chunk([
+            {"index": 0, "function": {"arguments": "1}"}},
+            {"index": 1, "function": {"arguments": "2}"}},
+        ]),
+    ]
+    client = Swarm(client=mock_openai_client)
+    stream = client.run(
+        agent=Agent(functions=[first, second]),
+        messages=[],
+        stream=True,
+        max_turns=1,
+    )
+    events = list(stream)
+    assert [call["index"] for call in events[1]["tool_calls"]] == [1, 0]
+    messages = events[-1]["response"].messages
+    assert [call["id"] for call in messages[0]["tool_calls"]] == ["a", "b"]
+    assert [(m["tool_call_id"], m["content"]) for m in messages[1:]] == [
+        ("a", "first: 1"),
+        ("b", "second: 2"),
+    ]
