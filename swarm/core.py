@@ -188,10 +188,10 @@ class Swarm:
                 merge_chunk(message, delta)
             yield {"delim": "end"}
 
-            message["tool_calls"] = list(
-                message.get("tool_calls", {}).values())
-            if not message["tool_calls"]:
-                message["tool_calls"] = None
+            calls_by_index = message["tool_calls"]
+            message["tool_calls"] = [
+                calls_by_index[i] for i in sorted(calls_by_index)
+            ] or None
             debug_print(debug, "Received completion:", message)
             history.append(message)
 
