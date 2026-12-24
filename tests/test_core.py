@@ -185,3 +185,44 @@ def test_stream_merges_all_tool_calls_by_index(mock_openai_client):
         ("a", "first: 1"),
         ("b", "second: 2"),
     ]
+
+
+@pytest.mark.parametrize("grouped", [True, False], ids=["same", "split"])
+def test_stream_next_request_tool_order(mock_openai_client, grouped):
+    from openai.types.chat.chat_completion_chunk import ChoiceDelta
+
+    def echo(value):
+        return value
+
+    def chunk(**kwargs):
+        delta = ChoiceDelta(role="assistant", **kwargs)
+        return Mock(choices=[Mock(delta=delta)])
+
+    calls = [
+        {
+            "index": index,
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "echo", "arguments": json.dumps({"value": value})},
+        }
+        for index, call_id, value in [(1, "b", "second"), (0, "a", "first")]
+    ]
+    groups = [calls] if grouped else [[call] for call in calls]
+    mock_openai_client.set_sequential_responses([
+        [chunk(tool_calls=group) for group in groups],
+        [chunk(content="Done")],
+    ])
+
+    client = Swarm(client=mock_openai_client)
+    list(client.run(agent=Agent(functions=[echo]), messages=[], stream=True))
+
+    requests = mock_openai_client.chat.completions.create.call_args_list
+    assert len(requests) == 2
+    messages = requests[1].kwargs["messages"]
+    roles = [m["role"] for m in messages]
+    assert roles == ["system", "assistant", "tool", "tool"]
+    assert [call["id"] for call in messages[1]["tool_calls"]] == ["a", "b"]
+    assert [(m["tool_call_id"], m["content"]) for m in messages[2:]] == [
+        ("a", "first"),
+        ("b", "second"),
+    ]
