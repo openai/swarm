@@ -16,10 +16,12 @@ def mock_openai_client():
     return m
 
 
-def test_stream_preserves_yielded_delta(mock_openai_client):
+@pytest.mark.parametrize("edit_delta", [False, True])
+def test_stream_preserves_yielded_delta(mock_openai_client, edit_delta):
     client = Swarm(client=mock_openai_client)
     delta = {
         "role": "assistant",
+        "content": "original",
         "tool_calls": [
             {
                 "index": 0,
@@ -33,14 +35,21 @@ def test_stream_preserves_yielded_delta(mock_openai_client):
     choice.delta.json.return_value = json.dumps(delta)
     client.get_chat_completion = Mock(return_value=[Mock(choices=[choice])])
 
-    events = list(
-        client.run(
-            agent=Agent(name="Helper"), messages=[], stream=True, execute_tools=False
-        )
+    stream = client.run(
+        agent=Agent(name="Helper"), messages=[], stream=True, execute_tools=False
     )
+    assert next(stream) == {"delim": "start"}
+    event = next(stream)
+    if edit_delta:
+        event["content"] = "edited"
+        event["tool_calls"][0]["function"]["arguments"] = '{"edited": true}'
 
-    assert events[1] == {**delta, "sender": "Helper"}
-    tool_call = events[-1]["response"].messages[0]["tool_calls"][0]
+    message = list(stream)[-1]["response"].messages[0]
+    if not edit_delta:
+        assert event == {**delta, "sender": "Helper"}
+    assert message["content"] == "original"
+    tool_call = message["tool_calls"][0]
+    assert tool_call["function"]["arguments"] == "{}"
     assert tool_call["id"] == "call_1"
     assert "index" not in tool_call
 
