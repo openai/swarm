@@ -182,7 +182,8 @@ class Swarm:
                 delta = json.loads(chunk.choices[0].delta.json())
                 if delta["role"] == "assistant":
                     delta["sender"] = active_agent.name
-                yield delta
+                # Merging removes fields from the delta and its nested tool calls.
+                yield copy.deepcopy(delta)
                 delta.pop("role", None)
                 delta.pop("sender", None)
                 merge_chunk(message, delta)

@@ -16,6 +16,35 @@ def mock_openai_client():
     return m
 
 
+def test_stream_preserves_yielded_delta(mock_openai_client):
+    client = Swarm(client=mock_openai_client)
+    delta = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "index": 0,
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }
+        ],
+    }
+    choice = Mock()
+    choice.delta.json.return_value = json.dumps(delta)
+    client.get_chat_completion = Mock(return_value=[Mock(choices=[choice])])
+
+    events = list(
+        client.run(
+            agent=Agent(name="Helper"), messages=[], stream=True, execute_tools=False
+        )
+    )
+
+    assert events[1] == {**delta, "sender": "Helper"}
+    tool_call = events[-1]["response"].messages[0]["tool_calls"][0]
+    assert tool_call["id"] == "call_1"
+    assert "index" not in tool_call
+
+
 def test_run_with_simple_message(mock_openai_client: MockOpenAIClient):
     agent = Agent()
     # set up client and run
