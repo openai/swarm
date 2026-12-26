@@ -1,5 +1,6 @@
 # Standard library imports
 import copy
+import inspect
 import json
 from collections import defaultdict
 from typing import List, Callable, Union
@@ -116,10 +117,13 @@ class Swarm:
                 debug, f"Processing tool call: {name} with arguments {args}")
 
             func = function_map[name]
-            # pass context_variables to agent functions
-            if __CTX_VARS_NAME__ in func.__code__.co_varnames:
+            param = inspect.signature(func).parameters.get(__CTX_VARS_NAME__)
+            if param is not None and param.kind in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            ):
                 args[__CTX_VARS_NAME__] = context_variables
-            raw_result = function_map[name](**args)
+            raw_result = func(**args)
 
             result: Result = self.handle_function_result(raw_result, debug)
             partial_response.messages.append(

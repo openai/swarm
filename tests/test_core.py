@@ -143,3 +143,33 @@ def test_handoff(mock_openai_client: MockOpenAIClient):
     assert response.agent == agent2
     assert response.messages[-1]["role"] == "assistant"
     assert response.messages[-1]["content"] == DEFAULT_RESPONSE_CONTENT
+
+
+def test_context_injection_uses_declared_parameters(mock_openai_client):
+    def local_only():
+        context_variables = "local"
+        return context_variables
+
+    def explicit(context_variables):
+        return context_variables["value"]
+
+    def keyword_only(*, context_variables):
+        return context_variables["value"]
+
+    def positional_only(context_variables="default", /):
+        return context_variables
+
+    functions = [local_only, explicit, keyword_only, positional_only]
+    completion = create_mock_response(
+        message={"role": "assistant"},
+        function_calls=[{"name": f.__name__} for f in functions],
+    )
+    response = Swarm(client=mock_openai_client).handle_tool_calls(
+        completion.choices[0].message.tool_calls, functions, {"value": "injected"}, False
+    )
+    assert [m["content"] for m in response.messages] == [
+        "local",
+        "injected",
+        "injected",
+        "default",
+    ]
