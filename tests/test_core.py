@@ -173,3 +173,33 @@ def test_context_injection_uses_declared_parameters(mock_openai_client):
         "injected",
         "default",
     ]
+
+
+def test_context_injection_for_callable_without_code(mock_openai_client):
+    class CountTool:
+        __name__ = "count_tool"
+
+        def __call__(self, count: int, *, context_variables):
+            return context_variables["prefix"] + str(count)
+
+    tool = CountTool()
+    completion = create_mock_response(
+        message={"role": "assistant"},
+        function_calls=[{"name": tool.__name__, "args": {"count": 3}}],
+    )
+    mock_openai_client.set_sequential_responses(
+        [completion, create_mock_response({"role": "assistant", "content": "Done"})]
+    )
+
+    Swarm(client=mock_openai_client).run(
+        agent=Agent(functions=[tool]),
+        messages=[{"role": "user", "content": "Count"}],
+        context_variables={"prefix": "total: "},
+    )
+
+    first, second = mock_openai_client.chat.completions.create.call_args_list
+    parameters = first.kwargs["tools"][0]["function"]["parameters"]
+    assert parameters["properties"] == {"count": {"type": "integer"}}
+    result = second.kwargs["messages"][-1]
+    assert result["content"] == "total: 3"
+    assert result["tool_call_id"] == completion.choices[0].message.tool_calls[0].id
